@@ -1,28 +1,45 @@
-"""
-Source: https://github.com/AK391/yolov5/blob/master/utils/gradio/demo.py
-"""
-
 import gradio as gr
 import torch
 from PIL import Image
 
-model = torch.hub.load('ultralytics/yolov5', 'custom', 'best.pt')  # force_reload=True to update
+# Load your custom YOLOv5 model
+model = torch.hub.load('ultralytics/yolov5', 'custom', 'best.pt')  # replace 'best.pt' with your weights file
 
+# Detection function
+# Note: Gradio infers inputs from function signature, so we accept only 'im'
+def yolo(im):
+    # Convert input to PIL Image if needed
+    if isinstance(im, str):
+        im = Image.open(im)
+    elif not isinstance(im, Image.Image):
+        im = Image.fromarray(im)
 
-def yolo(im, size=640):
-    g = (size / max(im.size))  # gain
-    im = im.resize((int(x * g) for x in im.size), Image.ANTIALIAS)  # resize
-    results = model(im)  # inference
-    results.render()  # updates results.ims with boxes and labels
+    # Fixed size for inference
+    size = 640
+    max_side = max(im.size)
+    scale = size / max_side
+    new_size = (int(im.size[0] * scale), int(im.size[1] * scale))
+    im_resized = im.resize(new_size, Image.ANTIALIAS)
+
+    # Run inference and render results
+    results = model(im_resized)
+    results.render()  # draws boxes and labels in results.ims
+
+    # Return a PIL Image
     return Image.fromarray(results.ims[0])
 
+# Gradio interface using legacy components
+inputs = gr.inputs.Image(type='pil', label='Original Image')
+outputs = gr.outputs.Image(type='pil', label='Detected Output')
 
-inputs = gr.inputs.Image(type='pil', label="Original Image")
-outputs = gr.outputs.Image(type="pil", label="Output Image")
+iface = gr.Interface(
+    fn=yolo,
+    inputs=inputs,
+    outputs=outputs,
+    title='YOLOv5 Fire Detection',
+    description='Upload an image to detect fire with YOLOv5.',
+    examples=[['pan-fire.jpg'], ['fire-basket.jpg']],
+    allow_flagging='never'
+)
 
-title = "YOLOv5"
-description = "YOLOv5 demo for fire detection. Upload an image or click an example image to use."
-article = "See https://github.com/robmarkcole/fire-detection-from-images"
-examples = [['pan-fire.jpg'], ['fire-basket.jpg']]
-gr.Interface(yolo, inputs, outputs, title=title, description=description, article=article, examples=examples).launch(
-    debug=True)
+iface.launch(debug=True, show_error=True)
